@@ -13,7 +13,33 @@ AXES = [f'{a}{i}' for a in 'LRVAPEBC' for i in range(10)]
 MODES = ('fixed', 'position', 'speed', 'inverse_speed', 'blend', 'inv_position_speed', 'vector')
 VERSION = '0.9.6'
 PULSE_AXES = ('frequency', 'width')
+STEMS = ('power', 'frequency', 'width')
 SMOOTHING_RATE = 20
+# Mixer sources. chN = an earlier channel's same setting (no loops); axis:X = another MFP axis position.
+AXIS_SOURCES = tuple('axis:' + a for a in ('L1', 'L2', 'R0', 'R1', 'R2', 'V0'))
+BASE_SOURCES = ('fixed', 'position', 'speed', 'vector') + AXIS_SOURCES
+MAX_LAG_MS = 2000
+# Old Response modes -> (primary, primary_invert, secondary, secondary_invert, uses speed_mix)
+LEGACY_MODES = {'fixed': ('fixed', False, 'speed', False, False),
+                'position': ('position', False, 'speed', False, False),
+                'speed': ('speed', False, 'position', False, False),
+                'inverse_speed': ('speed', True, 'position', False, False),
+                'blend': ('position', False, 'speed', False, True),
+                'inv_position_speed': ('position', True, 'speed', False, True),
+                'vector': ('vector', False, 'speed', False, False)}
+
+def channel_sources(index):
+    """Sources channel `index` (0-based) may use: earlier channels only."""
+    return BASE_SOURCES + tuple('ch' + str(j + 1) for j in range(index))
+
+def mixer_fields(stem, primary, primary_invert=False, secondary='speed', secondary_invert=False, mix=0, lag_ms=0):
+    return {stem + '_primary': primary, stem + '_primary_invert': primary_invert,
+            stem + '_secondary': secondary, stem + '_secondary_invert': secondary_invert,
+            stem + '_mix': mix, stem + '_lag_ms': lag_ms}
+
+def legacy_mixer(stem, mode, speed_mix):
+    primary, p_inv, secondary, s_inv, uses_mix = LEGACY_MODES[mode]
+    return mixer_fields(stem, primary, p_inv, secondary, s_inv, speed_mix if uses_mix else 0)
 
 def crossover_defaults():
     return dict(enabled=False, axis='L0', invert=False, centre=50, width=20,
@@ -30,7 +56,8 @@ def defaults():
                  curve=preset('crossover_'+str(i+1) if i<2 else 'flat', 'linear' if i<2 else 'smooth'))
         for stem, mode in [('power', 'fixed'),
                            ('frequency', 'blend'), ('width', 'inv_position_speed')]:
-            c.update({stem+'_mode':mode, stem+'_speed_mix':67 if stem!='power' else 50, stem+'_damping_ms':500 if stem!='power' else 0,
+            c.update(legacy_mixer(stem, mode, 67))
+            c.update({stem+'_damping_ms':500 if stem!='power' else 0,
                       stem+'_rest_enabled':stem == 'power' and i < 2,
                       stem+'_rest':40 if stem == 'power' else 100,
                       stem+'_ramp_s':.5})
@@ -65,7 +92,7 @@ def validate_cross(data):
 def validate(rows):
     if not isinstance(rows,list) or len(rows)!=4: raise ValueError('Exactly four channel mappings are required')
     result = defaults()
-    for src, c in zip(rows,result):
+    for index, (src, c) in enumerate(zip(rows,result)):
         if not isinstance(src,dict) or src.get('axis') not in AXES: raise ValueError('Invalid source axis')
         c['axis'] = src['axis']
         c['curve'] = validate_curve(src.get('curve',c['curve']))
@@ -77,9 +104,20 @@ def validate(rows):
             c[key] = numeric({key: 0, **src}, key, 0, 10)
             for end in ('min','max'): c[stem+'_'+end] = numeric(src,stem+'_'+end,lo,hi)
             if c[stem+'_min']>c[stem+'_max']: raise ValueError(stem+' minimum exceeds maximum')
-            if src.get(stem+'_mode') not in MODES: raise ValueError('Invalid '+stem+' response')
-            c[stem+'_mode'] = src[stem+'_mode']
-            c[stem+'_speed_mix'] = numeric(src,stem+'_speed_mix',0,100)
+            if stem+'_mode' in src:
+                # Settings from v0.9.6 and earlier: the old Response mode defines the mixer.
+                if src[stem+'_mode'] not in MODES: raise ValueError('Invalid '+stem+' response')
+                old_mix = {stem+'_speed_mix': 50 if stem == 'power' else 67, **src}
+                c.update(legacy_mixer(stem, src[stem+'_mode'], numeric(old_mix,stem+'_speed_mix',0,100)))
+            else:
+                allowed = channel_sources(index)
+                for part in ('primary', 'secondary'):
+                    if src.get(stem+'_'+part) not in allowed:
+                        raise ValueError(f'Invalid {stem} {part} source for {c["name"]} (only earlier channels can be used)')
+                    c[stem+'_'+part] = src[stem+'_'+part]
+                    c[stem+'_'+part+'_invert'] = boolean(src, stem+'_'+part+'_invert')
+                c[stem+'_mix'] = numeric(src, stem+'_mix', 0, 100)
+            c[stem+'_lag_ms'] = numeric({stem+'_lag_ms': 0, **src}, stem+'_lag_ms', 0, MAX_LAG_MS)
             # Older v2 settings gain independent texture damping without losing ranges.
             c[stem+'_damping_ms'] = numeric({**{stem+'_damping_ms':c[stem+'_damping_ms']},**src},stem+'_damping_ms',0,5000)
             c[stem+'_rest_enabled'] = boolean(src,stem+'_rest_enabled')
@@ -137,7 +175,7 @@ class Engine:
         self.config=defaults();self.crossover=crossover_defaults();self.input_invert=False;self.input_transport='auto';self.axes={};self.links={}
         self.motion=MotionBuffer();self.volume=volume_defaults();self.buffer_started=clock()
         self.count=0;self.last_packet='';self.transport='None';self.neutral=False;self.demo=False
-        self.started=clock();self.previous_tick=clock();self.smooth={};self.attacks={};self.responses={};self.listener_errors=[]
+        self.started=clock();self.previous_tick=clock();self.smooth={};self.attacks={};self.responses={};self.lags={};self.listener_errors=[]
         initial_settings = settings if settings and settings.exists() else (settings.with_name('starter-settings.json') if settings else None)
         if initial_settings and initial_settings.exists():
             try:
@@ -204,13 +242,13 @@ class Engine:
                 temp.write_text(json.dumps(dict(channels=rows,crossover=cross,volume=volume,input_invert=input_invert,input_transport=input_transport),indent=2),encoding='utf-8')
                 os.replace(temp,self.settings)
             if self.input_transport!=input_transport:
-                self.axes={};self.motion.clear();self.buffer_started=self.clock();self.smooth={};self.attacks={};self.responses={}
+                self.axes={};self.motion.clear();self.buffer_started=self.clock();self.smooth={};self.attacks={};self.responses={};self.lags={}
             self.input_transport=input_transport
             changed = self.input_invert!=input_invert or any(a[k]!=b[k] for a,b in zip(self.config,rows) for k in ('axis','invert')) or any(self.crossover[k]!=cross[k] for k in ('enabled','axis','invert'))
             if (self.volume['enabled'],self.volume['delay_s'])!=(volume['enabled'],volume['delay_s']):
                 self.buffer_started=self.clock();changed=True
             self.config=rows;self.crossover=cross;self.volume=volume;self.input_invert=input_invert
-            if changed:self.smooth={};self.attacks={};self.responses={}
+            if changed:self.smooth={};self.attacks={};self.responses={};self.lags={}
 
     def action(self,action):
         with self.lock:
@@ -220,7 +258,7 @@ class Engine:
                 self.demo=action=='demo_on';self.started=self.clock();self.axes={};self.motion.clear()
             else:raise ValueError('Unknown action')
             self.buffer_started=self.clock()
-            self.smooth={};self.attacks={};self.responses={}
+            self.smooth={};self.attacks={};self.responses={};self.lags={}
 
     def source(self,axis,invert,reference,now):
         entry=self.axes.get(axis);fresh=self.fresh(entry,now)
@@ -300,17 +338,59 @@ class Engine:
         x = position / total
         return (1 - x if c['invert'] != self.input_invert else x), speed / total
 
-    def _drive(self, mode, mix, x, speed, vector_speed):
-        return {'fixed': 1., 'position': x, 'speed': speed, 'inverse_speed': 1 - speed,
-                'blend': x * (1 - mix) + speed * mix,
-                'inv_position_speed': (1 - x) * (1 - mix) + speed * mix,
-                'vector': (self.volume['ratio'] - 1 + vector_speed) / self.volume['ratio']}[mode]
+    def _source_value(self, name, invert, x, speed, vector_speed, extras):
+        if name == 'fixed': v = 1.
+        elif name == 'position': v = x
+        elif name == 'speed': v = speed
+        elif name == 'vector': v = (self.volume['ratio'] - 1 + vector_speed) / self.volume['ratio']
+        else: v = extras.get(name, 0.)
+        return 1 - v if invert else v
 
-    def _smoothed_power_target(self, c, now, samples):
+    def _drive(self, c, stem, x, speed, vector_speed, extras):
+        """Primary/secondary mix: 0% mix = pure primary, 100% = pure secondary."""
+        mix = c[stem + '_mix'] / 100
+        primary = self._source_value(c[stem + '_primary'], c[stem + '_primary_invert'], x, speed, vector_speed, extras)
+        if mix == 0:
+            return primary
+        secondary = self._source_value(c[stem + '_secondary'], c[stem + '_secondary_invert'], x, speed, vector_speed, extras)
+        return primary * (1 - mix) + secondary * mix
+
+    @staticmethod
+    def _static(c, stem):
+        """True when the mix uses no changing source (old 'Fixed')."""
+        used = [c[stem + '_primary']] + ([c[stem + '_secondary']] if c[stem + '_mix'] > 0 else [])
+        return all(s == 'fixed' for s in used)
+
+    def _extras(self, c, i, stem, channels, now):
+        """Values for axis:X and chN sources used by this setting, 0..1."""
+        extras = {}
+        for part in ('primary', 'secondary'):
+            name = c[stem + '_' + part]
+            if name.startswith('axis:') and name not in extras:
+                x, _, _, fresh, _, _ = self.source(name[5:], False, c['speed_reference'], now)
+                extras[name] = x if fresh else 0.
+            elif name.startswith('ch') and name not in extras:
+                j = int(name[2:]) - 1
+                up, ref = self.config[j], channels[j]
+                lo, hi = up[stem + '_min'], up[stem + '_max']
+                value = ref[stem] if ref['state'] in ('PREVIEW', 'BACKGROUND', 'GATED OFF') else lo
+                extras[name] = max(0., min(1., (value - lo) / (hi - lo))) if hi > lo else float(value > 0)
+        return extras
+
+    def _delayed(self, key, now, lag_s, undamped, target):
+        """Return (undamped, target) as they were lag_s ago (oldest available at start)."""
+        history = self.lags.setdefault(key, [])
+        history.append((now, undamped, target))
+        cutoff = now - lag_s + 1e-6
+        while len(history) > 1 and history[1][0] <= cutoff:
+            history.pop(0)
+        return history[0][1], history[0][2]
+
+    def _smoothed_power_target(self, c, now, samples, extras):
         """Average the envelope, including its rest response, before the curve."""
-        mode = c['power_mode']
+        vector_driven = c['power_primary'] == 'vector'
         rest_enabled = c['power_rest_enabled']
-        if mode == 'fixed' and not rest_enabled:
+        if self._static(c, 'power') and not rest_enabled:
             return None
         axis = c['axis']
         bounds = self._smoothing_window(axis, c['power_smoothing_s'], now)
@@ -319,7 +399,6 @@ class Engine:
         center, radius, start = bounds
         ramp = c['power_ramp_s'] if rest_enabled else 0
         rest = c['power_rest'] / 100
-        mix = c['power_speed_mix'] / 100
         inverted = c['invert'] != self.input_invert
         first = math.ceil(max(start, center - radius - ramp) * SMOOTHING_RATE)
         last = math.floor((center + radius) * SMOOTHING_RATE)
@@ -333,7 +412,7 @@ class Engine:
             at = tick / SMOOTHING_RATE
             factor = 1.
             if rest_enabled:
-                moving = vector_moving if mode == 'vector' else velocity > .005
+                moving = vector_moving if vector_driven else velocity > .005
                 if not moving:
                     moving_since = None
                     factor = rest
@@ -346,16 +425,16 @@ class Engine:
                 continue
             weight = 1 + math.cos(math.pi * (at - center) / radius)
             speed = min(1, velocity / (c['speed_reference'] / 100))
-            drive = self._drive(mode, mix, 1 - x if inverted else x, speed, vector_speed)
+            drive = self._drive(c, 'power', 1 - x if inverted else x, speed, vector_speed, extras)
             weighted += weight * drive * factor
             total += weight
         return weighted / total if total else None
 
     def parameter(self,c,stem,x,speed,moving,now,i,dt,vector_speed=0.,vector_moving=False,
-                  pulse_motion=None, smoothed_target=None):
-        mode=c[stem+'_mode'];mix=c[stem+'_speed_mix']/100
-        if mode=='vector':moving=vector_moving
-        drive = self._drive(mode, mix, x, speed, vector_speed)
+                  pulse_motion=None, smoothed_target=None, extras=None):
+        extras = extras or {}
+        if c[stem+'_primary']=='vector':moving=vector_moving
+        drive = self._drive(c, stem, x, speed, vector_speed, extras)
         factor=1.
         key=(i,stem)
         if c[stem+'_rest_enabled']:
@@ -369,11 +448,13 @@ class Engine:
         # Modulate only the excursion above minimum; power minimum is the background.
         undamped = max(0, min(1, drive * factor))
         if pulse_motion is not None:
-            smoothed_target = self._drive(mode, mix, *pulse_motion, vector_speed) * factor
+            smoothed_target = self._drive(c, stem, *pulse_motion, vector_speed, extras) * factor
         target = undamped if smoothed_target is None else max(0, min(1, smoothed_target))
+        if c[stem+'_lag_ms']:
+            undamped, target = self._delayed(key, now, c[stem+'_lag_ms'] / 1000, undamped, target)
         damping=c[stem+'_damping_ms']
         previous=self.responses.get(key,0.)
-        use_damping = damping and mode != 'fixed' and pulse_motion is None and smoothed_target is None
+        use_damping = damping and not self._static(c, stem) and pulse_motion is None and smoothed_target is None
         alpha = 1 - math.exp(-dt / (damping / 1000)) if use_damping else 1.
         response=previous+(target-previous)*alpha
         self.responses[key]=response
@@ -397,9 +478,10 @@ class Engine:
                 weight=evaluate(c['curve'],x)
                 active=fresh and c['enabled'] and not self.neutral
                 if active:
-                    power_target = self._smoothed_power_target(c, now, motion_samples)
+                    power_extras = self._extras(c, i, 'power', channels, now)
+                    power_target = self._smoothed_power_target(c, now, motion_samples, power_extras)
                     envelope_target,envelope=self.parameter(c,'power',x,speed,moving,now,i,dt,vs,vm,
-                                                             smoothed_target=power_target)
+                                                             smoothed_target=power_target, extras=power_extras)
                     power_undamped=c['power_min']+(envelope_target-c['power_min'])*weight
                     p=c['power_min']+(envelope-c['power_min'])*weight
                     pulse_values = []
@@ -407,14 +489,16 @@ class Engine:
                         if i > 0 and c[stem + '_follow_ab']:
                             pulse_values.append((channels[0]['undamped'][stem], channels[0][stem]))
                             continue
-                        window = c[stem + '_smoothing_s'] if c[stem + '_mode'] not in ('fixed', 'vector') else 0
+                        static = self._static(c, stem) or c[stem + '_primary'] == 'vector'
+                        window = c[stem + '_smoothing_s'] if not static else 0
                         motion = self.pulse_motion(c, window, now, motion_samples)
-                        pulse_values.append(self.parameter(c,stem,x,speed,moving,now,i,dt,
-                                                           pulse_motion=motion))
+                        pulse_values.append(self.parameter(c,stem,x,speed,moving,now,i,dt,vs,vm,
+                                                           pulse_motion=motion,
+                                                           extras=self._extras(c, i, stem, channels, now)))
                     (frequency_undamped,f),(width_undamped,w) = pulse_values
                 else:
                     for stem in ('power','frequency','width'):
-                        self.attacks.pop((i,stem),None);self.responses.pop((i,stem),None)
+                        self.attacks.pop((i,stem),None);self.responses.pop((i,stem),None);self.lags.pop((i,stem),None)
                     envelope=0
                     p,f,w=0,c['frequency_min'],c['width_min']
                     power_undamped,frequency_undamped,width_undamped=p,f,w

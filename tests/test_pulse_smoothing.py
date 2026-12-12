@@ -1,6 +1,6 @@
 import unittest
 
-from engine import Engine, defaults, validate
+from engine import Engine, defaults, mixer_fields, validate
 
 
 class PulseSmoothingTests(unittest.TestCase):
@@ -48,7 +48,7 @@ class PulseSmoothingTests(unittest.TestCase):
     def test_damping_reports_target_and_command_separately(self):
         engine = Engine()
         channel = defaults()[0]
-        channel.update(width_mode='position', width_min=40, width_max=140,
+        channel.update(mixer_fields('width', 'position'), width_min=40, width_max=140,
                        width_damping_ms=1000, width_rest_enabled=False)
         target, command = engine.parameter(channel, 'width', .8, 0, False, 1, 0, .1)
         self.assertEqual(target, 120)
