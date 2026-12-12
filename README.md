@@ -69,6 +69,25 @@ Unexpected connection/source interruptions can pause and resume Vector output wh
 
 The **Volume** panel generates one intensity for every channel from the script, like Vector's volume. It builds with rolling speed (Ramp / speed ratio), holds for **Rest after** seconds once motion stops, eases down to **Rest level** over **Fall time**, and climbs back over **Return ramp** when motion resumes. With **Reversal window** above zero it only stays up while strokes keep changing direction. Each channel's curve decides where the Volume goes, as alpha and beta do in ReStim, and the ZC95 dials scale the result. A channel uses it when its Power envelope Primary is **Volume**; **Use Volume on all channels** sets that for every channel with a two-second look-ahead.
 
+## Harmony and Symphony mixes
+
+Channels 2-4 each have a **Harmony with Channel 1** dropdown. With a style chosen, that channel's pulse rate and width come from Channel 1 and its own pulse controls are greyed out; its power stays its own. Pulse rate on the ZC95 is real Hz, so the rate steps are true ratios:
+
+| Style | Pulse rate | Pulse width |
+|---|---|---|
+| Unison | same as Channel 1 | same |
+| Warm Interval | x1.12 | a little narrower |
+| Bright Counterpoint | x1.25 | narrower |
+| Deep Undertow | x0.6, 300 ms behind | wider |
+| Half-time | x0.5 | same |
+| Contrary Motion | falls as Channel 1 rises | same |
+| Tidal Swell | x0.75, 800 ms behind | wider |
+| Echo | same, 600 ms behind | same, 600 ms behind |
+
+Steps stay inside Channel 1's range: one that would leave it goes the other way instead. **Off** uses the channel's own settings. Settings from earlier versions with Follow Channel 1 ticked load as Unison.
+
+The **Symphony mix** panel sets Channel 1's pulse rate and width and the Harmony of Channels 2-4 in one click: Balanced Classic, Contrary Motion, Call & Response, Anchored Groove, Velvet Drift, Kinetic Pulse and Travelling Wave. Power, ranges and curves are kept, except by **Travelling Wave**, which makes each channel's power repeat the channel before it 300 ms later on a flat curve, so the sensation moves across the electrodes. Everything stays editable after applying a mix.
+
 ## Recommended settings
 
 Fresh installs start with these (`starter-settings.json`). **Use Volume on all channels** sets up the power part on an existing install.
@@ -87,7 +106,7 @@ The curve editor maps source position (X, 0-100%) to response (Y, 0-100%) indepe
 
 Built-in curve presets include flat, rising, falling, bell, valley and crossover shapes. Two-channel crossover and four-staggered-peak presets provide alternative layouts. These stop hardware before changing mappings. The 2D overview and rotatable 3D ribbons show curve response and live position markers. They represent mappings, not electric fields or measured hardware output.
 
-Each channel can select a source axis, inversion, smoothing and background/maximum power. Each of its settings (power, pulse repetition, pulse width) follows a **Primary** source mixed with a **Secondary** source: **Mix %** is the Secondary share (0% = Primary only, 30% = 70/30), **Invert** flips a source for contrary motion, and **Lag ms** (0-2000) delays that setting. Sources are Volume (the shared Volume below), Fixed (constant), Speed, Ramp (Vector rolling speed), Position, or an earlier channel's same setting: Channel 2 can follow Channel 1, Channel 3 can follow Channels 1-2, and so on, never backwards. Following an earlier channel with a lag makes a sensation travel from one electrode pair to the next. Settings from v0.9.6 and earlier convert automatically: each old Response mode is a Primary/Secondary pair. Global input inversion applies across channels. Channels 2-4 can independently follow Channel 1 pulse repetition or width; linked controls are greyed out.
+Each channel can select a source axis, inversion, smoothing and background/maximum power. Each of its settings (power, pulse repetition, pulse width) follows a **Primary** source mixed with a **Secondary** source: **Mix %** is the Secondary share (0% = Primary only, 30% = 70/30), **Invert** flips a source for contrary motion, and **Lag ms** (0-2000) delays that setting. Sources are Volume (the shared Volume below), Fixed (constant), Speed, Ramp (Vector rolling speed), Position, or an earlier channel's same setting: Channel 2 can follow Channel 1, Channel 3 can follow Channels 1-2, and so on, never backwards. Following an earlier channel with a lag makes a sensation travel from one electrode pair to the next. Settings from v0.9.6 and earlier convert automatically: each old Response mode is a Primary/Secondary pair. Global input inversion applies across channels.
 
 Power uses `background + (dynamic envelope - background) * curve response`. The background remains when the curve reaches zero; disabled channels, Hard Neutral and unavailable input override it to zero. Several channels can be high together; curves do not normalise to a fixed total.
 

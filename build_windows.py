@@ -6,7 +6,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ('index.html', 'bluetooth.js', 'wifi.js', 'patterns.js', 'curves.js',
-          'ribbon.js', 'editor.js', 'startflow.js', 'vector_wifi.lua')
+          'ribbon.js', 'editor.js', 'startflow.js', 'symphony.js', 'vector_wifi.lua')
 
 def main():
     command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir',

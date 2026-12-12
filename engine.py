@@ -8,6 +8,7 @@ import threading
 import time
 from lookahead import MotionBuffer, volume_defaults
 from volume import SharedVolume
+from harmony import HARMONY_STYLES, harmonize
 from curves import preset, evaluate, validate_curve
 
 AXES = [f'{a}{i}' for a in 'LRVAPEBC' for i in range(10)]
@@ -52,7 +53,7 @@ def defaults():
         c = dict(name=name, axis='L0', invert=False, enabled=i<2,
                  power_min=0, power_max=10, frequency_min=40, frequency_max=100,
                  width_min=80, width_max=120, smoothing_ms=0, speed_reference=100)
-        c.update(frequency_follow_ab=False, width_follow_ab=False,
+        c.update(frequency_follow_ab=False, width_follow_ab=False, harmony='unison',
                  power_smoothing_s=0, frequency_smoothing_s=0, width_smoothing_s=0,
                  curve=preset('crossover_'+str(i+1) if i<2 else 'flat', 'linear' if i<2 else 'smooth'))
         for stem, mode in [('power', 'fixed'),
@@ -101,6 +102,9 @@ def validate(rows):
         for k in ('invert','enabled'): c[k] = boolean(src,k)
         for k in ('frequency_follow_ab','width_follow_ab'):
             c[k] = boolean({k:False,**src},k) if c['name']!='Channel 1' else False
+        style = src.get('harmony', 'unison') if index > 0 else 'unison'
+        if style not in HARMONY_STYLES: raise ValueError('Invalid harmony style for '+c['name'])
+        c['harmony'] = style
         for stem,lo,hi in [('power',0,100),('frequency',1,255),('width',1,255)]:
             key = stem + '_smoothing_s'
             c[key] = numeric({key: 0, **src}, key, 0, 10)
@@ -502,7 +506,13 @@ class Engine:
                     pulse_values = []
                     for stem in PULSE_AXES:
                         if i > 0 and c[stem + '_follow_ab']:
-                            pulse_values.append((channels[0]['undamped'][stem], channels[0][stem]))
+                            style = HARMONY_STYLES[c['harmony']]
+                            u, t = channels[0]['undamped'][stem], channels[0][stem]
+                            if style['lag_ms']:
+                                u, t = self._delayed((i, stem, 'harmony'), now, style['lag_ms'] / 1000, u, t)
+                            lo, hi = self.config[0][stem + '_min'], self.config[0][stem + '_max']
+                            pulse_values.append((harmonize(stem, u, c['harmony'], lo, hi),
+                                                 harmonize(stem, t, c['harmony'], lo, hi)))
                             continue
                         # Smooth whenever Position or Speed is in the mix (Ramp/Volume are already smooth).
                         window = c[stem + '_smoothing_s'] if self._uses_motion(c, stem) else 0
@@ -513,7 +523,7 @@ class Engine:
                     (frequency_undamped,f),(width_undamped,w) = pulse_values
                 else:
                     for stem in ('power','frequency','width'):
-                        self.attacks.pop((i,stem),None);self.responses.pop((i,stem),None);self.lags.pop((i,stem),None)
+                        self.attacks.pop((i,stem),None);self.responses.pop((i,stem),None);self.lags.pop((i,stem),None);self.lags.pop((i,stem,'harmony'),None)
                     envelope=0
                     p,f,w=0,c['frequency_min'],c['width_min']
                     power_undamped,frequency_undamped,width_undamped=p,f,w

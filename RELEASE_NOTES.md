@@ -1,4 +1,7 @@
-# v0.9.7 - Shared Volume, Primary / Secondary mixer and lag
+# v0.9.7 - Shared Volume, Harmony, Symphony mixes, Primary / Secondary mixer and lag
+
+- **Harmony with Channel 1** replaces the two Follow Channel 1 boxes on Channels 2-4: Unison, Warm Interval, Bright Counterpoint, Deep Undertow, Half-time, Contrary Motion, Tidal Swell and Echo, as true pulse-rate ratios inside Channel 1's range. Old Follow settings load as Unison.
+- **Symphony mix** panel: Balanced Classic, Contrary Motion, Call & Response, Anchored Groove, Velvet Drift, Kinetic Pulse, and the new **Travelling Wave**, which chains each channel's power to the one before it 300 ms later.
 
 - A shared **Volume** panel generates one intensity for every channel, like Vector's volume: Ramp / speed ratio, Rest level, Rest after, Fall time (eases down along an S-curve), Return ramp and Reversal window, with a live level meter. Each channel's curve decides where the Volume goes (the part alpha and beta play in ReStim), and the ZC95 dials scale the result.
 - Fresh installs start with **100% Volume on every channel** and tested pulse settings; strength is set on the ZC95 dials. README and the page list recommended settings.
