@@ -6,7 +6,7 @@ import traceback
 import server
 
 ASSETS = ('index.html', 'bluetooth.js', 'wifi.js', 'patterns.js', 'curves.js',
-          'ribbon.js', 'editor.js', 'vector_wifi.lua')
+          'ribbon.js', 'editor.js', 'startflow.js', 'vector_wifi.lua')
 
 def main():
     if '--self-test' in sys.argv:
