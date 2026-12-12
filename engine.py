@@ -7,6 +7,7 @@ from pathlib import Path
 import threading
 import time
 from lookahead import MotionBuffer, volume_defaults
+from volume import SharedVolume
 from curves import preset, evaluate, validate_curve
 
 AXES = [f'{a}{i}' for a in 'LRVAPEBC' for i in range(10)]
@@ -17,7 +18,7 @@ STEMS = ('power', 'frequency', 'width')
 SMOOTHING_RATE = 20
 # Mixer sources from the one MFP script: fixed, speed, vector (shown as Ramp), position.
 # chN = an earlier channel's same setting (no loops).
-BASE_SOURCES = ('fixed', 'speed', 'vector', 'position')
+BASE_SOURCES = ('volume', 'fixed', 'speed', 'vector', 'position')
 MAX_LAG_MS = 2000
 # Old Response modes -> (primary, primary_invert, secondary, secondary_invert, uses speed_mix)
 LEGACY_MODES = {'fixed': ('fixed', False, 'speed', False, False),
@@ -56,9 +57,10 @@ def defaults():
                  curve=preset('crossover_'+str(i+1) if i<2 else 'flat', 'linear' if i<2 else 'smooth'))
         for stem, mode in [('power', 'fixed'),
                            ('frequency', 'blend'), ('width', 'inv_position_speed')]:
-            c.update(legacy_mixer(stem, mode, 67))
+            # New installs: power follows the shared Volume (it has its own rest response).
+            c.update(mixer_fields('power', 'volume') if stem == 'power' else legacy_mixer(stem, mode, 67))
             c.update({stem+'_damping_ms':500 if stem!='power' else 0,
-                      stem+'_rest_enabled':stem == 'power' and i < 2,
+                      stem+'_rest_enabled':False,
                       stem+'_rest':40 if stem == 'power' else 100,
                       stem+'_ramp_s':.5})
         rows.append(c)
@@ -174,6 +176,7 @@ class Engine:
         self.settings=settings;self.clock=clock;self.lock=threading.RLock()
         self.config=defaults();self.crossover=crossover_defaults();self.input_invert=False;self.input_transport='auto';self.axes={};self.links={}
         self.motion=MotionBuffer();self.volume=volume_defaults();self.buffer_started=clock()
+        self.shared=SharedVolume(self.volume);self.volume_level=0.;self.volume_state='no input'
         self.count=0;self.last_packet='';self.transport='None';self.neutral=False;self.demo=False
         self.started=clock();self.previous_tick=clock();self.smooth={};self.attacks={};self.responses={};self.lags={};self.listener_errors=[]
         initial_settings = settings if settings and settings.exists() else (settings.with_name('starter-settings.json') if settings else None)
@@ -183,7 +186,7 @@ class Engine:
                 data=migrate_settings(data)
                 rows=validate(data['channels']);cross=validate_cross(data['crossover'])
                 volume=self.validate_volume(data.get('volume',volume_defaults()))
-                self.config=rows;self.crossover=cross;self.volume=volume
+                self.config=rows;self.crossover=cross;self.volume=volume;self.shared.settings=volume
                 self.input_invert=boolean({'input_invert':False,**data},'input_invert')
                 self.input_transport=self.validate_input_transport(data.get('input_transport','auto'))
             except (ValueError,KeyError,TypeError,OSError) as e:self.listener_errors.append('Settings ignored: '+str(e))
@@ -226,7 +229,11 @@ class Engine:
     @staticmethod
     def validate_volume(data):
         if not isinstance(data,dict):raise ValueError('Invalid look-ahead settings')
-        return dict(enabled=boolean(data,'enabled'),delay_s=numeric(data,'delay_s',0,5),ratio=numeric(data,'ratio',10,40))
+        data={**volume_defaults(),**data}  # settings before v0.9.7 have only the look-ahead keys
+        if data.get('axis') not in AXES:raise ValueError('Invalid Volume source axis')
+        return dict(enabled=boolean(data,'enabled'),delay_s=numeric(data,'delay_s',0,5),ratio=numeric(data,'ratio',10,40),
+                    axis=data['axis'],rest=numeric(data,'rest',0,100),rest_after_s=numeric(data,'rest_after_s',0,10),
+                    fall_s=numeric(data,'fall_s',0,10),return_s=numeric(data,'return_s',0,10),reversal_s=numeric(data,'reversal_s',0,10))
     @staticmethod
     def validate_input_transport(value):
         if value not in ('auto','UDP','WebSocket','TCP'):raise ValueError('Invalid input transport')
@@ -247,7 +254,8 @@ class Engine:
             changed = self.input_invert!=input_invert or any(a[k]!=b[k] for a,b in zip(self.config,rows) for k in ('axis','invert')) or any(self.crossover[k]!=cross[k] for k in ('enabled','axis','invert'))
             if (self.volume['enabled'],self.volume['delay_s'])!=(volume['enabled'],volume['delay_s']):
                 self.buffer_started=self.clock();changed=True
-            self.config=rows;self.crossover=cross;self.volume=volume;self.input_invert=input_invert
+            if self.volume['axis']!=volume['axis']:self.shared.reset()
+            self.config=rows;self.crossover=cross;self.volume=volume;self.shared.settings=volume;self.input_invert=input_invert
             if changed:self.smooth={};self.attacks={};self.responses={};self.lags={}
 
     def action(self,action):
@@ -258,7 +266,7 @@ class Engine:
                 self.demo=action=='demo_on';self.started=self.clock();self.axes={};self.motion.clear()
             else:raise ValueError('Unknown action')
             self.buffer_started=self.clock()
-            self.smooth={};self.attacks={};self.responses={};self.lags={}
+            self.smooth={};self.attacks={};self.responses={};self.lags={};self.shared.reset()
 
     def source(self,axis,invert,reference,now):
         entry=self.axes.get(axis);fresh=self.fresh(entry,now)
@@ -366,7 +374,9 @@ class Engine:
         extras = {}
         for part in ('primary', 'secondary'):
             name = c[stem + '_' + part]
-            if name.startswith('ch') and name not in extras:
+            if name == 'volume':
+                extras[name] = self.volume_level
+            elif name.startswith('ch') and name not in extras:
                 j = int(name[2:]) - 1
                 up, ref = self.config[j], channels[j]
                 lo, hi = up[stem + '_min'], up[stem + '_max']
@@ -385,7 +395,7 @@ class Engine:
 
     def _smoothed_power_target(self, c, now, samples, extras):
         """Average the envelope, including its rest response, before the curve."""
-        vector_driven = c['power_primary'] == 'vector'
+        vector_driven = c['power_primary'] in ('vector', 'volume')
         rest_enabled = c['power_rest_enabled']
         if self._static(c, 'power') and not rest_enabled:
             return None
@@ -430,7 +440,7 @@ class Engine:
     def parameter(self,c,stem,x,speed,moving,now,i,dt,vector_speed=0.,vector_moving=False,
                   pulse_motion=None, smoothed_target=None, extras=None):
         extras = extras or {}
-        if c[stem+'_primary']=='vector':moving=vector_moving
+        if c[stem+'_primary'] in ('vector','volume'):moving=vector_moving
         drive = self._drive(c, stem, x, speed, vector_speed, extras)
         factor=1.
         key=(i,stem)
@@ -463,6 +473,8 @@ class Engine:
             dt=min(.5,max(0,now-self.previous_tick));self.previous_tick=now
             incoming={k:dict(raw_value=axis_value(v,now),value=1-axis_value(v,now) if self.input_invert else axis_value(v,now),age=round(now-v['at'],2),interval_ms=v['interval_ms']) for k,v in self.axes.items()}
             cross=self.crossover
+            vx,_,_,vfresh,vspeed,vmoving=self.source(self.volume['axis'],False,100,now)
+            self.volume_level,self.volume_state=self.shared.update(now,vx,vspeed,vmoving,vfresh and not self.neutral)
             cx,cs,cm,cf,cvs,cvm=self.source(cross['axis'],cross['invert'],cross['speed_reference'],now)
             cx=self.smooth_position('cross',cx,cross['smoothing_ms'],dt,cf and not self.neutral)
             weights=crossover_weights(cx,cross)
@@ -486,7 +498,7 @@ class Engine:
                         if i > 0 and c[stem + '_follow_ab']:
                             pulse_values.append((channels[0]['undamped'][stem], channels[0][stem]))
                             continue
-                        static = self._static(c, stem) or c[stem + '_primary'] == 'vector'
+                        static = self._static(c, stem) or c[stem + '_primary'] in ('vector', 'volume')
                         window = c[stem + '_smoothing_s'] if not static else 0
                         motion = self.pulse_motion(c, window, now, motion_samples)
                         pulse_values.append(self.parameter(c,stem,x,speed,moving,now,i,dt,vs,vm,
@@ -505,6 +517,6 @@ class Engine:
                     envelope=round(envelope,2),background=c['power_min'] if active else 0,power=round(max(0,min(100,p)),2),frequency=round(f),width=round(w),
                     undamped=dict(power=round(power_undamped,2),frequency=round(frequency_undamped),width=round(width_undamped))))
             return dict(version=VERSION,mode='DEMO' if self.demo else 'MFP LIVE',neutral=self.neutral,
-                config=self.config,input_transport=self.input_transport,input_invert=self.input_invert,volume=self.volume,buffer_remaining=round(max(0,self.volume['delay_s']-(now-self.buffer_started)),2) if self.volume['enabled'] else 0,crossover=cross,crossover_position=round(cx*100,2),
+                config=self.config,input_transport=self.input_transport,input_invert=self.input_invert,volume=self.volume,shared_volume=dict(level=round(self.volume_level*100,1),state=self.volume_state),buffer_remaining=round(max(0,self.volume['delay_s']-(now-self.buffer_started)),2) if self.volume['enabled'] else 0,crossover=cross,crossover_position=round(cx*100,2),
                 defaults=dict(channels=defaults(),crossover=crossover_defaults(),volume=volume_defaults(),input_invert=False),axes=incoming,channels=channels,
                 input_links=sum(1 for link in self.links.values() if self.input_transport=='auto' or link['transport']==self.input_transport),count=self.count,last_packet=self.last_packet,transport=self.transport,errors=self.listener_errors,hardware_output=False)

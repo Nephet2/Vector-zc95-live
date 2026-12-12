@@ -4,7 +4,9 @@ from bisect import bisect_right
 import math
 
 def volume_defaults():
-    return dict(enabled=False,delay_s=2.0,ratio=20.0)
+    # Look-ahead buffer (enabled, delay_s) plus the shared Volume response.
+    return dict(enabled=False,delay_s=2.0,ratio=20.0,axis='L0',rest=40.0,rest_after_s=1.0,
+                fall_s=1.0,return_s=1.0,reversal_s=0.0)
 
 class MotionBuffer:
     def __init__(self):

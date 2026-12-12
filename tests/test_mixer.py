@@ -128,5 +128,29 @@ class MixerTests(unittest.TestCase):
             validate(rows)
 
 
+    def test_power_follows_shared_volume(self):
+        rows = base_rows()
+        rows[0].update(mixer('power', 'volume'), power_min=0, power_max=80, power_damping_ms=0)
+        rows[0]['curve'] = {'points': [[0, 100], [100, 100]], 'interpolation': 'linear'}
+        now = 0.
+        engine = Engine(clock=lambda: now)
+        engine.configure(dict(channels=rows, crossover=engine.crossover,
+                              volume=dict(enabled=False, delay_s=2, ratio=20, axis='L0', rest=40,
+                                          rest_after_s=0.5, fall_s=0, return_s=0.5, reversal_s=0)))
+        seen = []
+        for tick in range(200):
+            now = tick / 20
+            if tick < 120 and tick % 2 == 0:
+                engine.ingest(f'L0{(tick * 450) % 10000:04d}I100', 'UDP')
+            frame = engine.snapshot()
+            level = frame['shared_volume']['level']
+            ch = frame['channels'][0]
+            if ch['state'] == 'PREVIEW':
+                self.assertAlmostEqual(ch['envelope'], 80 * level / 100, delta=0.2)
+                seen.append(frame['shared_volume']['state'])
+        self.assertIn('moving', seen)
+        self.assertIn('resting', seen)
+
+
 if __name__ == '__main__':
     unittest.main()
