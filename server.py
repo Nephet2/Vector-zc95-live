@@ -92,7 +92,7 @@ class WebHandler(BaseHTTPRequestHandler):
             data = self.server.engine.snapshot()
             data['mfp_port'] = self.server.mfp_port
             return self.send(200, data)
-        if self.path in ('/wifi.js','/patterns.js','/vector_wifi.lua'):
+        if self.path in ('/wifi.js','/patterns.js','/startflow.js','/vector_wifi.lua'):
             name=self.path[1:]
             return self.send(200, (ROOT/name).read_bytes(), 'text/javascript; charset=utf-8' if name.endswith('.js') else 'text/plain; charset=utf-8')
         if self.path == '/ribbon.js':
