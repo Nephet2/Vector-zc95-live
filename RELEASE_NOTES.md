@@ -1,3 +1,10 @@
+# v0.9.7 - Primary / Secondary mixer and lag
+
+- Each channel's power, pulse repetition and pulse width now follow a **Primary** source mixed with a **Secondary** source, each with **Invert**, plus **Mix %** and **Lag ms** (0-2000). A live summary shows the mix, for example "70% Position / 30% Speed · +60 ms".
+- Sources: Full (constant), Position, Speed, Vector rolling speed, another MFP axis (L1, L2, R0, R1, R2, V0), or an earlier channel's same setting (Channel 2 follows Channel 1, never backwards).
+- Channel 2 following Channel 1's power with a lag makes a sensation travel from one electrode pair to the next.
+- Replaces the Response dropdown and Speed mix. Existing settings convert automatically with the same output: every old Response mode is a Primary/Secondary pair.
+
 # v0.9.6 - Clearer start flow
 
 - A **Ready to start** checklist in the ZC95 panel shows, live, what is still needed: Hard Neutral off, MFP sending movement, a channel enabled, ZC95 connected and (Bluetooth) Scale mode confirmed.

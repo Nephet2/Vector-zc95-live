@@ -1,6 +1,6 @@
 const assert=require('assert');
 const {startReadiness}=require('../startflow.js');
-function frame(){return{version:'0.9.6',mode:'MFP LIVE',neutral:false,config:[1,2,3,4].map(i=>({enabled:i<4})),channels:[1,2,3,4].map(i=>({channel:i,state:i<4?'PREVIEW':'DISABLED'}))};}
+function frame(){return{version:'0.9.7',mode:'MFP LIVE',neutral:false,config:[1,2,3,4].map(i=>({enabled:i<4})),channels:[1,2,3,4].map(i=>({channel:i,state:i<4?'PREVIEW':'DISABLED'}))};}
 const hw=(o={})=>({connected:true,connecting:false,requested:false,armed:false,dials:[0,0,0,0],...o});
 const bt={mode:'bluetooth',scaleChecked:true};
 const keys=r=>r.items.map(i=>i.key);
