@@ -152,5 +152,29 @@ class MixerTests(unittest.TestCase):
         self.assertIn('resting', seen)
 
 
+    def test_lookahead_smoothing_applies_when_ramp_is_primary(self):
+        def freq(window):
+            rows = base_rows()
+            rows[0].update(mixer('frequency', 'vector', secondary='speed', mix=60),
+                           frequency_min=20, frequency_max=220, frequency_damping_ms=0,
+                           frequency_rest_enabled=False, frequency_smoothing_s=window)
+            now = 0.
+            engine = Engine(clock=lambda: now)
+            engine.configure(dict(channels=rows, crossover=engine.crossover,
+                                  volume=dict(enabled=True, delay_s=2, ratio=20)))
+            out = []
+            for tick in range(240):
+                now = tick / 20
+                if tick % 5 == 0:   # alternating fast and slow strokes: speed steps
+                    span = 6000 if (tick // 40) % 2 else 1500
+                    engine.ingest(f'L0{(2000 + span * ((tick // 5) % 2)):04d}I250', 'UDP')
+                out.append(engine.snapshot()['channels'][0]['frequency'])
+            return out[80:]
+        raw, smooth = freq(0), freq(2)
+        jumps = lambda xs: max(abs(a - b) for a, b in zip(xs, xs[1:]))
+        self.assertNotEqual(raw, smooth)
+        self.assertLess(jumps(smooth), jumps(raw) / 2)
+
+
 if __name__ == '__main__':
     unittest.main()

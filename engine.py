@@ -369,6 +369,12 @@ class Engine:
         used = [c[stem + '_primary']] + ([c[stem + '_secondary']] if c[stem + '_mix'] > 0 else [])
         return all(s == 'fixed' for s in used)
 
+    @staticmethod
+    def _uses_motion(c, stem):
+        """True when Position or Speed feeds this setting (the parts look-ahead smoothing averages)."""
+        used = [c[stem + '_primary']] + ([c[stem + '_secondary']] if c[stem + '_mix'] > 0 else [])
+        return any(s in ('position', 'speed') for s in used)
+
     def _extras(self, c, i, stem, channels, now):
         """Values for chN sources used by this setting, 0..1."""
         extras = {}
@@ -498,8 +504,8 @@ class Engine:
                         if i > 0 and c[stem + '_follow_ab']:
                             pulse_values.append((channels[0]['undamped'][stem], channels[0][stem]))
                             continue
-                        static = self._static(c, stem) or c[stem + '_primary'] in ('vector', 'volume')
-                        window = c[stem + '_smoothing_s'] if not static else 0
+                        # Smooth whenever Position or Speed is in the mix (Ramp/Volume are already smooth).
+                        window = c[stem + '_smoothing_s'] if self._uses_motion(c, stem) else 0
                         motion = self.pulse_motion(c, window, now, motion_samples)
                         pulse_values.append(self.parameter(c,stem,x,speed,moving,now,i,dt,vs,vm,
                                                            pulse_motion=motion,
