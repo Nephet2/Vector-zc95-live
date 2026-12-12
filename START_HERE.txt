@@ -1,4 +1,4 @@
-VECTOR ZC95 LIVE 0.9.5 - WINDOWS
+VECTOR ZC95 LIVE 0.9.6 - WINDOWS
 
 1. Extract the ZIP. Close the earlier Vector ZC95 launcher and browser tab.
 2. Double-click Vector-ZC95.exe in the extracted folder. Keep its _internal folder beside it.

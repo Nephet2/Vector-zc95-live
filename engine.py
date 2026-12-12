@@ -11,7 +11,7 @@ from curves import preset, evaluate, validate_curve
 
 AXES = [f'{a}{i}' for a in 'LRVAPEBC' for i in range(10)]
 MODES = ('fixed', 'position', 'speed', 'inverse_speed', 'blend', 'inv_position_speed', 'vector')
-VERSION = '0.9.5'
+VERSION = '0.9.6'
 PULSE_AXES = ('frequency', 'width')
 SMOOTHING_RATE = 20
 
