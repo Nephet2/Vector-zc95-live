@@ -15,9 +15,9 @@ VERSION = '0.9.7'
 PULSE_AXES = ('frequency', 'width')
 STEMS = ('power', 'frequency', 'width')
 SMOOTHING_RATE = 20
-# Mixer sources. chN = an earlier channel's same setting (no loops); axis:X = another MFP axis position.
-AXIS_SOURCES = tuple('axis:' + a for a in ('L1', 'L2', 'R0', 'R1', 'R2', 'V0'))
-BASE_SOURCES = ('fixed', 'position', 'speed', 'vector') + AXIS_SOURCES
+# Mixer sources from the one MFP script: fixed, speed, vector (shown as Ramp), position.
+# chN = an earlier channel's same setting (no loops).
+BASE_SOURCES = ('fixed', 'speed', 'vector', 'position')
 MAX_LAG_MS = 2000
 # Old Response modes -> (primary, primary_invert, secondary, secondary_invert, uses speed_mix)
 LEGACY_MODES = {'fixed': ('fixed', False, 'speed', False, False),
@@ -362,14 +362,11 @@ class Engine:
         return all(s == 'fixed' for s in used)
 
     def _extras(self, c, i, stem, channels, now):
-        """Values for axis:X and chN sources used by this setting, 0..1."""
+        """Values for chN sources used by this setting, 0..1."""
         extras = {}
         for part in ('primary', 'secondary'):
             name = c[stem + '_' + part]
-            if name.startswith('axis:') and name not in extras:
-                x, _, _, fresh, _, _ = self.source(name[5:], False, c['speed_reference'], now)
-                extras[name] = x if fresh else 0.
-            elif name.startswith('ch') and name not in extras:
+            if name.startswith('ch') and name not in extras:
                 j = int(name[2:]) - 1
                 up, ref = self.config[j], channels[j]
                 lo, hi = up[stem + '_min'], up[stem + '_max']

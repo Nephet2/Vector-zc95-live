@@ -117,15 +117,15 @@ class MixerTests(unittest.TestCase):
             expected = 1 + 200 * (0.5 + 0.5 * (1 - x))
             self.assertAlmostEqual(ch[0]['frequency'], expected, delta=1)
 
-    def test_other_axis_source(self):
-        rows = base_rows()
-        rows[0].update(mixer('width', 'axis:R0'), width_min=10, width_max=210, width_damping_ms=0)
-        now = 0.
-        engine = Engine(clock=lambda: now)
-        engine.configure(dict(channels=rows, crossover=engine.crossover, volume=dict(enabled=False, delay_s=2, ratio=20)))
-        engine.ingest('L05000 R02500', 'UDP')
-        now = .05
-        self.assertEqual(engine.snapshot()['channels'][0]['width'], 60)
+    def test_sources_are_one_script_plus_earlier_channels(self):
+        rows = defaults()
+        rows[0].update(mixer('power', 'axis:R0'))
+        with self.assertRaises(ValueError):
+            validate(rows)
+        for name in ('fixed', 'speed', 'vector', 'position'):
+            rows = defaults()
+            rows[3].update(mixer('width', name, secondary='ch3'))
+            validate(rows)
 
 
 if __name__ == '__main__':

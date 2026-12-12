@@ -7,7 +7,7 @@ const keys=r=>r.items.map(i=>i.key);
 
 let r=startReadiness(frame(),hw(),bt);
 assert.strictEqual(r.ready,true);assert.strictEqual(r.blocker,null);assert.strictEqual(r.dialWarning,null);
-assert.deepStrictEqual(keys(r),['neutral','input','channel','connected','scale']);
+assert.deepStrictEqual(keys(r),['neutral','input','channel','settings','connected','scale']);
 
 let f=frame();f.neutral=true;f.channels.forEach(c=>c.state='NEUTRAL');
 r=startReadiness(f,hw(),bt);
@@ -40,4 +40,9 @@ r=startReadiness(null,hw(),bt);assert.strictEqual(r.ready,false);assert.strictEq
 
 // The first failing line is the blocker, in display order.
 f=frame();f.neutral=true;assert.strictEqual(startReadiness(f,hw({connected:false}),{mode:'bluetooth',scaleChecked:false}).blocker,'release Hard Neutral');
+// Unsaved or invalid settings block Start with a reason.
+r=startReadiness(frame(),hw(),{...bt,settings:{ok:false,detail:'Fix Channel 1 Lag ms (highlighted).',blocker:'fix a highlighted setting'}});
+assert.strictEqual(r.ready,false);assert.strictEqual(r.blocker,'fix a highlighted setting');assert.match(r.items.find(i=>i.key==='settings').detail,/Lag ms/);
+r=startReadiness(frame(),hw(),{...bt,settings:{ok:false,detail:''}});assert.strictEqual(r.blocker,'saving settings');
+assert.strictEqual(startReadiness(frame(),hw(),{...bt,settings:{ok:true}}).ready,true);
 console.log('startflow ok');

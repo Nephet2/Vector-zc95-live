@@ -22,12 +22,14 @@ function startReadiness(frame,hw,opts={}){
   items.push({key:'input',...input});
   items.push({key:'channel',ok:frame?enabled.length>0:null,label:'At least one channel enabled',
     detail:frame&&!enabled.length?'Tick Enabled on a channel below.':''});
+  const settings=opts.settings||{ok:true,detail:''};
+  items.push({key:'settings',ok:settings.ok,label:'Settings saved',detail:settings.ok?'':settings.detail||'Saving…'});
   const connected=!!hw?.connected;
   items.push({key:'connected',ok:connected,label:'ZC95 connected',
     detail:connected?'':hw?.connecting?'Connecting…':mode==='wifi'?'Enter the device IP and press Connect ZC95.':'Put the ZC95 in BLE remote mode and press Connect ZC95.'});
   if(mode==='bluetooth')items.push({key:'scale',ok:!!opts.scaleChecked,label:'ZC95 power dial mode set to Scale',
     detail:opts.scaleChecked?'':'Set it on the device, then tick the box.'});
-  const blockers={neutral:'release Hard Neutral',input:'waiting for MFP movement',channel:'enable a channel',connected:'connect the ZC95',scale:'confirm Scale mode'};
+  const blockers={neutral:'release Hard Neutral',input:'waiting for MFP movement',channel:'enable a channel',settings:(opts.settings&&opts.settings.blocker)||'saving settings',connected:'connect the ZC95',scale:'confirm Scale mode'};
   const first=items.find(i=>i.ok===false);
   const ready=!!frame&&items.every(i=>i.ok===true);
   const blocker=!frame?'waiting for the launcher':ready?null:first?blockers[first.key]:'waiting for MFP movement';
