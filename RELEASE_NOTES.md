@@ -1,6 +1,8 @@
 # v0.9.7 - Shared Volume, Primary / Secondary mixer and lag
 
 - A shared **Volume** panel generates one intensity for every channel, like Vector's volume: Ramp / speed ratio, Rest level, Rest after, Fall time (eases down along an S-curve), Return ramp and Reversal window, with a live level meter. Each channel's curve decides where the Volume goes (the part alpha and beta play in ReStim), and the ZC95 dials scale the result.
+- Fresh installs start with **100% Volume on every channel** and tested pulse settings; strength is set on the ZC95 dials. README and the page list recommended settings.
+- Look-ahead smoothing sliders now run up to twice the look-ahead delay (their real limit) and grey out when the buffer is off. Smoothing also applies when Ramp is the Primary with Speed mixed in (it was skipped).
 - **Volume** is a Primary/Secondary source. New installs and the **Use Volume on all channels** button set every channel's power to follow it. Existing settings keep their power settings.
 
 - Each channel's power, pulse repetition and pulse width now follow a **Primary** source mixed with a **Secondary** source, each with **Invert**, plus **Mix %** and **Lag ms** (0-2000). A live summary shows the mix, for example "70% Position / 30% Speed · +60 ms".

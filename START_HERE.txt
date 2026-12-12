@@ -18,6 +18,11 @@ Start output stays greyed out and says what it is waiting for until every
 line is ticked. If a red "Hard Neutral is ON" banner shows (the Escape key
 turns it on), press Release Hard Neutral.
 
+RECOMMENDED: every channel's power follows the shared Volume (fresh installs
+start this way; on an existing install press "Use Volume on all channels").
+Set each channel's strength on the ZC95 dials. README.md > Recommended
+settings lists starting values for Volume, pulse rate and pulse width.
+
 See README.md for MFP, Bluetooth and Wi-Fi setup.
 The app starts with hardware output stopped. Review the preset ranges and
 begin with physical device dials at zero before pressing Start or Play.

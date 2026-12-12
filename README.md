@@ -69,6 +69,18 @@ Unexpected connection/source interruptions can pause and resume Vector output wh
 
 The **Volume** panel generates one intensity for every channel from the script, like Vector's volume. It builds with rolling speed (Ramp / speed ratio), holds for **Rest after** seconds once motion stops, eases down to **Rest level** over **Fall time**, and climbs back over **Return ramp** when motion resumes. With **Reversal window** above zero it only stays up while strokes keep changing direction. Each channel's curve decides where the Volume goes, as alpha and beta do in ReStim, and the ZC95 dials scale the result. A channel uses it when its Power envelope Primary is **Volume**; **Use Volume on all channels** sets that for every channel with a two-second look-ahead.
 
+## Recommended settings
+
+Fresh installs start with these (`starter-settings.json`). **Use Volume on all channels** sets up the power part on an existing install.
+
+- **Power: 100% Volume on every channel.** Power envelope Primary = Volume, Background min 0, Max 100. Set each channel's strength on the ZC95 dials (Scale mode) instead of in the app.
+- **Curves decide where.** For two channels, a crossover: Channel 1 high at the bottom of the stroke, Channel 2 high at the top, blending through the middle.
+- **Volume:** look-ahead buffer on with a 2-3 s delay, Rest level 40-50%, Rest after 1 s, Fall time 3-5 s, Return ramp 2-4 s.
+- **Pulse repetition:** Primary Ramp, Secondary Speed (Invert) at 50-70%, look-ahead smoothing 2-4 s.
+- **Pulse width:** Primary Ramp (Invert), Secondary Speed at 30-40%, look-ahead smoothing 2-4 s.
+- **Look-ahead smoothing** goes up to twice the look-ahead delay (a 3 s delay allows 6 s). It needs the buffer on.
+- **To avoid snapping:** don't combine a Rest level of 0% with a Return ramp of 0 s; leave smoothing on wherever Speed is mixed in; for fast scripts raise Full-speed reference (Source & smoothing) to 200-300 %/s so Speed doesn't sit at its maximum.
+
 ## Curves and dynamic response
 
 The curve editor maps source position (X, 0-100%) to response (Y, 0-100%) independently for each channel. Drag points, double-click to add, or edit selected coordinates numerically. Endpoints stay at X=0 and X=100. Up to 24 points are supported. Smooth interpolation passes through points without overshooting neighbouring point values; linear interpolation is also available.

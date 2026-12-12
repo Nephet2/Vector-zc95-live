@@ -11,7 +11,7 @@ class StarterSettingsTests(unittest.TestCase):
    root=Path(folder);shutil.copyfile(ROOT/'starter-settings.json',root/'starter-settings.json')
    settings=root/'settings-zc95-v3.json';engine=Engine(settings=settings)
    data=json.loads((root/'starter-settings.json').read_text())
-   self.assertEqual(engine.config,validate(data['channels']));self.assertEqual(engine.volume,Engine.validate_volume(data['volume']));self.assertEqual(engine.volume['rest'],40)
+   self.assertEqual(engine.config,validate(data['channels']));self.assertEqual(engine.volume,Engine.validate_volume(data['volume']));self.assertTrue(all(c['power_primary']=='volume' and not c['power_rest_enabled'] for c in engine.config));self.assertTrue(engine.volume['enabled'])
    self.assertEqual(engine.listener_errors,[]);self.assertFalse(engine.demo);self.assertFalse(settings.exists())
  def test_existing_settings_win_and_stay_unchanged(self):
   with tempfile.TemporaryDirectory(dir=ROOT) as folder:
