@@ -43,7 +43,15 @@ UDP works well locally and has no persistent connection to drop. Configure repea
 
 ## Connect over Bluetooth
 
-Put the ZC95 in BLE remote mode. Select Bluetooth, click Connect ZC95, and choose the device. Set Power dial mode to **Scale** on the ZC95 and tick the Bluetooth-only confirmation. Review your settings, supply live MFP input, then press Start output.
+The **Ready to start** checklist in the ZC95 panel ticks each step off as it happens. Start output stays greyed out, and says what it is waiting for, until every line is ticked.
+
+1. Turn the ZC95 physical dials to zero.
+2. If a red **Hard Neutral is ON** banner shows, press **Release Hard Neutral**. Hard Neutral stays on until released, even after reloading the page. The Escape key turns it on.
+3. Play a script in MultiFunPlayer so Vector receives movement.
+4. Put the ZC95 in BLE remote mode. Select Bluetooth, click **Connect ZC95**, and choose the device.
+5. Set Power dial mode to **Scale** on the ZC95 and tick its box in the checklist.
+6. Make sure at least one channel is enabled, and review its power range.
+7. Press **Start output**. Output ramps up over two seconds; then raise the dials slowly.
 
 ## Connect over Wi-Fi
 
@@ -55,7 +63,7 @@ Click Start output after connecting. Wi-Fi remote mode shows the device's **Limi
 
 Both output transports start with a two-second ramp and use the full configured range, without an extra test cap or timed-test duration. The browser watchdog pauses on a stalled command feed. The Wi-Fi receiver additionally zeros output if no committed frame arrives for 1.5 seconds while its Lua loop is running. A frozen device cannot execute that check.
 
-Unexpected connection/source interruptions can pause and resume Vector output while Run remains requested, with a new ramp. Stop, Disconnect and Hard Neutral cancel that request. Keep the control tab visible; hiding it pauses output. Connection alone never starts output.
+Unexpected connection/source interruptions can pause and resume Vector output while Run remains requested, with a new ramp. Stop, Disconnect and Hard Neutral cancel that request. After Hard Neutral, press Release Hard Neutral, then Start output. Keep the control tab visible; hiding it pauses output. Connection alone never starts output.
 
 ## Curves and dynamic response
 

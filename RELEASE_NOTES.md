@@ -1,3 +1,11 @@
+# v0.9.6 - Clearer start flow
+
+- A **Ready to start** checklist in the ZC95 panel shows, live, what is still needed: Hard Neutral off, MFP sending movement, a channel enabled, ZC95 connected and (Bluetooth) Scale mode confirmed.
+- Start output stays greyed out until the checklist is complete and its label says what it is waiting for, instead of reporting "Start blocked" after a click.
+- A red banner shows while Hard Neutral is on, says whether the Escape key or the button turned it on, and has a **Release Hard Neutral** button. This replaces the old "Resume preview" button.
+- A warning shows if any ZC95 dial is above zero before starting. It does not block Start.
+- No change to output or safety behaviour: nothing starts automatically, the two-second ramp and every stop condition are unchanged.
+
 # v0.9.5 - Live response markers
 
 - Each response bar shows its undamped target as a full-height black line and its filtered command as a red half-marker. The red marker follows both damping and look-ahead smoothing.

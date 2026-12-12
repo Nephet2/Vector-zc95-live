@@ -13,6 +13,11 @@ Each channel has independent Look-ahead smoothing for Power Envelope, Pulse
 Repetition and Pulse Width. Zero uses saved damping. With a two-second look-ahead, try
 four seconds on each slider for a comparison. The slider does not add delay.
 
+STARTING OUTPUT: follow the "Ready to start" checklist in the ZC95 panel.
+Start output stays greyed out and says what it is waiting for until every
+line is ticked. If a red "Hard Neutral is ON" banner shows (the Escape key
+turns it on), press Release Hard Neutral.
+
 See README.md for MFP, Bluetooth and Wi-Fi setup.
 The app starts with hardware output stopped. Review the preset ranges and
 begin with physical device dials at zero before pressing Start or Play.
